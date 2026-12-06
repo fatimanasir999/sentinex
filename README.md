@@ -1,6 +1,6 @@
 # SENTINEX — PPE Safety Monitoring Dashboard
 
-Next.js (React) frontend + Express / Prisma / PostgreSQL backend.
+Next.js (React) frontend + Express / Prisma / PostgreSQL backend + FastAPI AI service (YOLO via ONNX Runtime).
 
 ```
 sentinex/
@@ -9,6 +9,8 @@ sentinex/
 │   ├── prisma/schema.prisma  database schema (User, Camera, Incident, PpeCheck, Worker)
 │   ├── prisma/seed.js        demo data (cameras, ~3,000 incidents, workers, users)
 │   └── src/                  server.js, routes/, middleware/, lib/
+├── ai_service/               FastAPI service around sentinex_ai/best.onnx (detect, video analysis)
+├── sentinex_ai/              trained model files: best.pt, best.onnx, classes.json, test.mp4
 └── frontend/                 Next.js 14 (App Router)
     └── src/
         ├── app/              pages: /login, /dashboard, /incidents, /workers, /metrics, /cameras
@@ -62,6 +64,30 @@ npm run dev                 # http://localhost:3000
 "Scan login card" signs in the admin account through its card ID (`DEMO-CARD-001`).
 **Change these passwords before showing the project to anyone else.**
 
+## AI service (FastAPI)
+
+```bash
+cd ai_service
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env      # JWT_SECRET must match backend/.env; INGEST_API_KEY must match too
+uvicorn app.main:app --port 8000
+```
+Interactive docs: http://localhost:8000/docs. It reads `../sentinex_ai/best.onnx` (override with `MODEL_DIR`) and accepts the same login token as the Express API.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/health` | model loaded? (no login) |
+| GET | `/classes` | model classes and the PPE rules |
+| POST | `/detect/image` | image file, optional `required=helmet,vest` and `conf` → detections, people, missing gear |
+| POST | `/detect/image/annotated` | same, returns a JPEG with boxes drawn |
+| POST | `/videos/analyze` | video file + `camera_id`, `required`, `push` → `{ job_id }` (ADMIN / SUPERVISOR only) |
+| GET | `/jobs/{id}` | progress, and the violations when done |
+
+With `push=true` the service posts the violations to `POST /api/ingest/incidents` on the Express backend (protected by `INGEST_API_KEY` in both `.env` files), so they appear on the dashboard. The frontend page **Video analysis** uses all of this. Set `NEXT_PUBLIC_AI_URL` in `frontend/.env.local` if the service is not on port 8000.
+
+How a violation is decided: SH17 has no "no helmet" class, so an item counts as worn when its box centre falls inside a person box (helmet and goggles in the upper part, shoes in the lower part). A person missing it for 3 sampled frames in a row (about 4 frames per second) is reported once per track. Known limit: the model can miss gear on close-up or back views, so these are leads for a person to review.
+
 ## Run the frontend only (no database)
 
 In `frontend/.env.local` set `NEXT_PUBLIC_USE_DEMO=true`, run `npm run dev`, and sign in with any email and password. The data is generated in the browser.
@@ -80,6 +106,7 @@ All routes except login need `Authorization: Bearer <token>`.
 | PATCH | `/api/incidents/:code` | `{ status: "open" \| "reviewed" \| "resolved" }` (ADMIN / SUPERVISOR only) |
 | GET | `/api/cameras`, `/api/workers` | lists |
 | GET | `/api/health` | no auth |
+| POST | `/api/ingest/incidents` | AI service only, header `x-api-key`: `{ cameraId, source, checks, incidents[] }` |
 
 ## Connecting the AI pipeline (UC-07)
 
@@ -97,7 +124,7 @@ await prisma.incident.create({ data: {
 - The seed data is generated relative to the time you run it, so it ages. Run `npm run db:seed` again for fresh "last 7 days" data (it replaces the demo data; users are kept).
 - `npm run db:push` is the quick way to create tables. When you start changing the schema for real, use `npm run db:migrate` to keep migration files.
 - The dashboard loads 60 days of data in one request and computes the charts in the browser. That is fine for a demo; for large data move the aggregation into SQL endpoints.
-- Not built yet: worker-to-incident links, real camera streams and the video analysis page (marked "Soon").
+- Not built yet: worker-to-incident links and real camera streams. The camera picture on the dashboard is an illustration.
 - If `npm install` in `backend/` fails while downloading the Prisma engine, you are behind a firewall or proxy that blocks `binaries.prisma.sh`.
 
 ## Troubleshooting

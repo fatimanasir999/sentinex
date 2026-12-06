@@ -17,10 +17,10 @@ export default function Sidebar() {
     <aside className="side">
       <div className="brand">
         <div className="mk"><Logo /></div>
-        <b>SENTINEX</b><small>PPE Safety Monitoring</small>
+        <div><b>SENTINEX</b><small>PPE Safety Monitoring</small></div>
       </div>
       <nav className="nav">
-        {NAV.map((n) => n.href ? (
+        {NAV.filter((n) => !n.adminOnly || user?.role === 'ADMIN').map((n) => n.href ? (
           <Link key={n.label} href={n.href} className={pathname === n.href ? 'active' : ''}>
             <Icon name={n.icon} /><span>{n.label}</span>
           </Link>

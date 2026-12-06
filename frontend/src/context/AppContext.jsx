@@ -23,6 +23,8 @@ export function AppProvider({ children }) {
   const [camera, setCamera] = useState('all');
   const [incidentFilter, setIncidentFilter] = useState('all');
   const [drawerId, setDrawerId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState(null);
 
   useEffect(() => {
     try {
@@ -60,20 +62,29 @@ export function AppProvider({ children }) {
     finishLogin(await api.login(email, password));
   }, [finishLogin]);
 
-  const cardLogin = useCallback(async () => {
+  const cardLogin = useCallback(async (cardId) => {
     if (USE_DEMO) return finishLogin({ token: 'demo', user: { name: 'Admin', role: 'ADMIN' } });
-    finishLogin(await api.cardLogin('DEMO-CARD-001'));
+    finishLogin(await api.cardLogin(cardId));
   }, [finishLogin]);
 
-  /* Optimistic status change; rolls back if the API refuses. */
+  /* Optimistic status change; rolls back if the API refuses. Shows a toast with Undo. */
+  const applyStatus = useCallback(async (id, status, prev) => {
+    const apply = (st) => setData((d) => ({ ...d, incidents: d.incidents.map((i) => (i.id === id ? { ...i, status: st } : i)) }));
+    apply(status);
+    if (USE_DEMO) return true;
+    try { await api.setIncidentStatus(token, id, status); return true; }
+    catch (e) { apply(prev); window.alert(e.message); return false; }
+  }, [token]);
+
   const setIncidentStatus = useCallback(async (id, status) => {
     const old = data.incidents.find((i) => i.id === id)?.status;
-    const apply = (s) => setData((d) => ({ ...d, incidents: d.incidents.map((i) => (i.id === id ? { ...i, status: s } : i)) }));
-    apply(status);
-    if (USE_DEMO) return;
-    try { await api.setIncidentStatus(token, id, status); }
-    catch (e) { apply(old); window.alert(e.message); }
-  }, [data, token]);
+    if (!old || old === status) return;
+    const ok = await applyStatus(id, status, old);
+    if (!ok) return;
+    const key = Date.now();
+    setToast({ key, text: `${id} marked ${status}`, undo: () => { applyStatus(id, old, status); setToast(null); } });
+    setTimeout(() => setToast((t) => (t && t.key === key ? null : t)), 6000);
+  }, [data, applyStatus]);
 
   const view = useMemo(() => (data ? computeView(data, range, camera) : null), [data, range, camera]);
 
@@ -81,7 +92,7 @@ export function AppProvider({ children }) {
     ready, token, user, data, view, loadError, reload: load,
     login, cardLogin, logout,
     range, setRange, camera, setCamera, incidentFilter, setIncidentFilter,
-    drawerId, setDrawerId, setIncidentStatus
+    drawerId, setDrawerId, setIncidentStatus, search, setSearch, toast, setToast
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

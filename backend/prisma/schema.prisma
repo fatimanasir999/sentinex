@@ -66,6 +66,8 @@ model Camera {
   name      String
   zone      String
   status    CameraStatus @default(online)
+  /// UC-08: gear every person on this camera must wear (the video page and AI service use it)
+  requiredPpe PpeType[]  @default([helmet, vest])
   incidents Incident[]
   checks    PpeCheck[]
   workers   Worker[]

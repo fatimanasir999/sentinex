@@ -1,31 +1,37 @@
 'use client';
 import { useApp } from '@/context/AppContext';
-import { RANGE_NAME } from '@/lib/constants';
+import { PPE, RANGE_NAME } from '@/lib/constants';
+import { rel } from '@/lib/utils';
 import PageHeader from '@/components/FilterBar';
-import Scene from '@/components/Scene';
 
-const STATUS_COLOR = { online: 'var(--good)', idle: 'var(--warn)', offline: 'var(--muted)' };
+const ST = { online: ['st-on', 'Online'], idle: ['st-idle', 'Idle'], offline: ['st-offline', 'Offline'] };
 
 export default function CamerasPage() {
   const { data, view, range } = useApp();
+  const counts = { online: 0, idle: 0, offline: 0 };
+  data.cameras.forEach((c) => { counts[c.status]++; });
   return (
     <>
-      <PageHeader title="Cameras" subtitle={`${data.cameras.length} registered · violations in ${RANGE_NAME[range]}`} showCamera={false} />
+      <PageHeader title="Cameras" subtitle={`${data.cameras.length} registered · ${counts.online} online, ${counts.idle} idle, ${counts.offline} offline · violations in the ${RANGE_NAME[range]}`} showCamera={false} />
       <div className="camgrid">
-        {data.cameras.map((c, i) => {
-          const n = data.incidents.filter((x) => x.camera === c.id && x.ts >= view.sp.start).length;
+        {data.cameras.map((c) => {
+          const mine = data.incidents.filter((x) => x.camera === c.id && x.ts >= view.sp.start);
+          const by = PPE.map((p) => ({ ...p, n: mine.filter((x) => x.ppe === p.k).length })).filter((p) => p.n).sort((a, b) => b.n - a.n);
+          const last = mine.length ? mine[mine.length - 1].ts : null;
+          const [cls, label] = ST[c.status] || ST.offline;
           return (
             <div className="card camc" key={c.id}>
-              <div className="livewrap">
-                {c.status === 'offline' ? <div className="nosig">NO SIGNAL</div> : <Scene index={i} />}
-                {c.status !== 'offline' && <span className="chip live"><i />LIVE</span>}
-              </div>
               <div className="meta">
                 <div><b>{c.name}</b><small>{c.id} · {c.zone}</small></div>
-                <div style={{ textAlign: 'right' }}>
-                  <span className="st" style={{ color: STATUS_COLOR[c.status] }}><i style={{ background: STATUS_COLOR[c.status] }} />{c.status[0].toUpperCase() + c.status.slice(1)}</span>
-                  <small style={{ display: 'block' }}>{n} violations</small>
-                </div>
+                <span className={`st ${cls}`}><i />{label}</span>
+              </div>
+              <div className="big"><b>{mine.length}</b><span>{mine.length === 1 ? 'violation' : 'violations'}</span></div>
+              <div className="stack" title={by.map((p) => `${p.short}: ${p.n}`).join(' · ')}>
+                {by.map((p) => <i key={p.k} style={{ flex: p.n, background: p.color }} />)}
+              </div>
+              <div className="foot">
+                <span>Most missed: <b>{by[0] ? by[0].short : 'nothing'}</b></span>
+                <span>{last ? <>Last: <b>{rel(data.now, last)}</b></> : 'No incidents'}</span>
               </div>
             </div>
           );

@@ -5,6 +5,7 @@ import { useApp } from '@/context/AppContext';
 import Sidebar from '@/components/Sidebar';
 import Topbar from '@/components/Topbar';
 import IncidentDrawer from '@/components/IncidentDrawer';
+import Toast from '@/components/Toast';
 
 /* Everything behind login: redirects to /login without a token, then waits for the data. */
 export default function AppLayout({ children }) {
@@ -37,6 +38,7 @@ export default function AppLayout({ children }) {
         <main className="main">{children}</main>
       </div>
       <IncidentDrawer />
+      <Toast />
     </div>
   );
 }

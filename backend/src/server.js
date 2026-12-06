@@ -13,6 +13,9 @@ app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/ingest', require('./routes/ingest'));
+app.use('/api/users', require('./routes/users'));
+app.use('/api/cameras', require('./routes/cameras'));
 app.use('/api', require('./routes/data'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
