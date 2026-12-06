@@ -19,10 +19,13 @@ function PpeChip({ k, state }) {
 export default function WorkerTable({ workers }) {
   const { data } = useApp();
   const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
   const camBy = (id) => data.cameras.find((c) => c.id === id);
-  const list = filter === 'all' ? workers
+  const byStatus = filter === 'all' ? workers
     : filter === 'onsite' ? workers.filter((w) => w.status === 'compliant' || w.status === 'violation')
     : workers.filter((w) => w.status === filter);
+  const term = q.trim().toLowerCase();
+  const list = term ? byStatus.filter((w) => [w.name, w.id, w.role].join(' ').toLowerCase().includes(term)) : byStatus;
 
   return (
     <div className="card">
@@ -32,6 +35,7 @@ export default function WorkerTable({ workers }) {
           {WORKER_FILTERS.map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}
         </div>
       </div>
+      <div className="listtools"><input className="search" type="search" placeholder="Search by name, ID or role" aria-label="Search workers" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       <div className="tw">
         <table style={{ minWidth: 900 }}>
           <thead><tr><th>Worker</th><th>Role</th><th>Location</th><th>Status</th><th>PPE rules</th></tr></thead>
@@ -56,6 +60,7 @@ export default function WorkerTable({ workers }) {
                 </tr>
               );
             })}
+            {!list.length && <tr><td colSpan={5}><div className="empty">No workers match.</div></td></tr>}
           </tbody>
         </table>
       </div>

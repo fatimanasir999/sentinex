@@ -24,7 +24,7 @@ export function CameraSelect() {
 }
 
 /* Page title + subtitle, with the range / camera filters on the right. */
-export default function PageHeader({ title, subtitle, demo, showRange = true, showCamera = true }) {
+export default function PageHeader({ title, subtitle, demo, showRange = true, showCamera = true, children }) {
   return (
     <div className="top">
       <div>
@@ -34,6 +34,7 @@ export default function PageHeader({ title, subtitle, demo, showRange = true, sh
       <div className="tools">
         {showRange && <RangeSwitch />}
         {showCamera && <CameraSelect />}
+        {children}
       </div>
     </div>
   );

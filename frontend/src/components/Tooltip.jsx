@@ -42,7 +42,7 @@ export function TipBody({ title, rows = [], total }) {
         </div>
       ))}
       {total != null && (
-        <div className="tr" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid var(--border)' }}>Total<i>{total}</i></div>
+        <div className="tr" style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid rgba(255,255,255,.2)' }}>Total<i>{total}</i></div>
       )}
     </>
   );

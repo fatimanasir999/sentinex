@@ -23,6 +23,8 @@ export function AppProvider({ children }) {
   const [camera, setCamera] = useState('all');
   const [incidentFilter, setIncidentFilter] = useState('all');
   const [drawerId, setDrawerId] = useState(null);
+  const [search, setSearch] = useState('');
+  const [toast, setToast] = useState(null);
 
   useEffect(() => {
     try {
@@ -60,28 +62,60 @@ export function AppProvider({ children }) {
     finishLogin(await api.login(email, password));
   }, [finishLogin]);
 
-  const cardLogin = useCallback(async () => {
+  const cardLogin = useCallback(async (cardId) => {
     if (USE_DEMO) return finishLogin({ token: 'demo', user: { name: 'Admin', role: 'ADMIN' } });
-    finishLogin(await api.cardLogin('DEMO-CARD-001'));
+    finishLogin(await api.cardLogin(cardId));
   }, [finishLogin]);
 
-  /* Optimistic status change; rolls back if the API refuses. */
+  /* Optimistic status change; rolls back if the API refuses. Shows a toast with Undo. */
+  const applyStatus = useCallback(async (id, status, prev) => {
+    const apply = (st) => setData((d) => ({ ...d, incidents: d.incidents.map((i) => (i.id === id ? { ...i, status: st } : i)) }));
+    apply(status);
+    if (USE_DEMO) return true;
+    try { await api.setIncidentStatus(token, id, status); return true; }
+    catch (e) { apply(prev); window.alert(e.message); return false; }
+  }, [token]);
+
   const setIncidentStatus = useCallback(async (id, status) => {
     const old = data.incidents.find((i) => i.id === id)?.status;
-    const apply = (s) => setData((d) => ({ ...d, incidents: d.incidents.map((i) => (i.id === id ? { ...i, status: s } : i)) }));
-    apply(status);
-    if (USE_DEMO) return;
-    try { await api.setIncidentStatus(token, id, status); }
-    catch (e) { apply(old); window.alert(e.message); }
-  }, [data, token]);
+    if (!old || old === status) return;
+    const ok = await applyStatus(id, status, old);
+    if (!ok) return;
+    const key = Date.now();
+    setToast({ key, text: `${id} marked ${status}`, undo: () => { applyStatus(id, old, status); setToast(null); } });
+    setTimeout(() => setToast((t) => (t && t.key === key ? null : t)), 6000);
+  }, [data, applyStatus]);
+
+  /* Camera add / edit / delete. In demo mode they only change the data held in the browser. */
+  const saveCamera = useCallback(async (id, body) => {
+    if (USE_DEMO) {
+      setData((d) => {
+        if (id) return { ...d, cameras: d.cameras.map((c) => (c.id === id ? { ...c, ...body } : c)) };
+        const n = d.cameras.reduce((m, c) => Math.max(m, parseInt(c.id.replace(/\D/g, ''), 10) || 0), 0) + 1;
+        return { ...d, cameras: [...d.cameras, { id: 'CAM-' + String(n).padStart(2, '0'), ...body }] };
+      });
+      return;
+    }
+    if (id) await api.updateCamera(token, id, body); else await api.createCamera(token, body);
+    await load();
+  }, [token, load]);
+
+  const removeCamera = useCallback(async (id) => {
+    if (USE_DEMO) {
+      setData((d) => ({ ...d, cameras: d.cameras.filter((c) => c.id !== id), incidents: d.incidents.filter((i) => i.camera !== id) }));
+      return;
+    }
+    await api.deleteCamera(token, id);
+    await load();
+  }, [token, load, data]);
 
   const view = useMemo(() => (data ? computeView(data, range, camera) : null), [data, range, camera]);
 
   const value = {
-    ready, token, user, data, view, loadError, reload: load,
+    ready, token, user, data, view, loadError, reload: load, saveCamera, removeCamera,
     login, cardLogin, logout,
     range, setRange, camera, setCamera, incidentFilter, setIncidentFilter,
-    drawerId, setDrawerId, setIncidentStatus
+    drawerId, setDrawerId, setIncidentStatus, search, setSearch, toast, setToast
   };
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

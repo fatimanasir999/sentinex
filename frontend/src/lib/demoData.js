@@ -12,14 +12,14 @@ export function generateDemo() {
   };
   const pois = (l) => { const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= R(); } while (p > L); return k - 1; };
   const cameras = [
-    { id: 'CAM-01', name: 'Main Gate',       zone: 'Entry',      status: 'online',  w: .8,  bias: { helmet: 1.2, vest: 1.4, gloves: .4, goggles: .3, shoes: 1 } },
-    { id: 'CAM-02', name: 'Assembly Line A', zone: 'Production', status: 'online',  w: 1.2, bias: { helmet: 1, vest: .8, gloves: 1.4, goggles: 1, shoes: .8 } },
-    { id: 'CAM-03', name: 'Assembly Line B', zone: 'Production', status: 'online',  w: 1,   bias: { helmet: 1, vest: .9, gloves: 1.3, goggles: 1, shoes: .9 } },
-    { id: 'CAM-04', name: 'Welding Bay',     zone: 'Hot work',   status: 'online',  w: 1.1, bias: { helmet: .8, vest: .5, gloves: 1.4, goggles: 2.6, shoes: .9 } },
-    { id: 'CAM-05', name: 'Loading Dock',    zone: 'Logistics',  status: 'online',  w: 1.3, bias: { helmet: 1.1, vest: 2.2, gloves: .7, goggles: .2, shoes: 1.4 } },
-    { id: 'CAM-06', name: 'Scaffold East',   zone: 'Site',       status: 'idle',    w: 1.5, bias: { helmet: 2.6, vest: 1.1, gloves: .5, goggles: .2, shoes: 1 } },
-    { id: 'CAM-07', name: 'Warehouse',       zone: 'Storage',    status: 'online',  w: .7,  bias: { helmet: .9, vest: 1.4, gloves: .6, goggles: .2, shoes: 1.6 } },
-    { id: 'CAM-08', name: 'Chemical Store',  zone: 'Hazmat',     status: 'offline', w: .5,  bias: { helmet: .7, vest: .6, gloves: 2, goggles: 2.2, shoes: 1 } }
+    { id: 'CAM-01', name: 'Main Gate',       zone: 'Entry',      status: 'online', required: ['helmet', 'vest', 'shoes'],  w: .8,  bias: { helmet: 1.2, vest: 1.4, gloves: .4, goggles: .3, shoes: 1 } },
+    { id: 'CAM-02', name: 'Rolling Mill', zone: 'Production', status: 'online', required: ['helmet', 'goggles', 'gloves', 'shoes'],  w: 1.2, bias: { helmet: 1, vest: .8, gloves: 1.4, goggles: 1, shoes: .8 } },
+    { id: 'CAM-03', name: 'Fabrication Shop', zone: 'Production', status: 'online', required: ['helmet', 'goggles', 'gloves', 'shoes'],  w: 1,   bias: { helmet: 1, vest: .9, gloves: 1.3, goggles: 1, shoes: .9 } },
+    { id: 'CAM-04', name: 'Furnace Section',     zone: 'Hot work',   status: 'online', required: ['helmet', 'goggles', 'gloves', 'shoes'],  w: 1.1, bias: { helmet: .8, vest: .5, gloves: 1.4, goggles: 2.6, shoes: .9 } },
+    { id: 'CAM-05', name: 'Dispatch Yard',    zone: 'Logistics',  status: 'online', required: ['helmet', 'vest', 'shoes'],  w: 1.3, bias: { helmet: 1.1, vest: 2.2, gloves: .7, goggles: .2, shoes: 1.4 } },
+    { id: 'CAM-06', name: 'Crane Bay',   zone: 'Heavy lifting',       status: 'idle', required: ['helmet', 'vest', 'gloves', 'shoes'],    w: 1.5, bias: { helmet: 2.6, vest: 1.1, gloves: .5, goggles: .2, shoes: 1 } },
+    { id: 'CAM-07', name: 'Raw Material Godown',       zone: 'Storage',    status: 'online', required: ['helmet', 'vest', 'shoes'],  w: .7,  bias: { helmet: .9, vest: 1.4, gloves: .6, goggles: .2, shoes: 1.6 } },
+    { id: 'CAM-08', name: 'Chemical Godown',  zone: 'Hazmat',     status: 'offline', required: ['helmet', 'goggles', 'gloves', 'shoes'], w: .5,  bias: { helmet: .7, vest: .6, gloves: 2, goggles: 2.2, shoes: 1 } }
   ];
   const sevP = { helmet: [.62, .3], vest: [.25, .5], gloves: [.05, .3], goggles: [.3, .5], shoes: [.08, .32] };
   const base = { helmet: .32, vest: .26, gloves: .18, goggles: .14, shoes: .1 };
@@ -50,10 +50,10 @@ export function generateDemo() {
   incidents.sort((a, b) => a.ts - b.ts).forEach((x, i) => { x.id = 'INC-' + (1000 + i); });
 
   const roles = [
-    ['Welder', 'CAM-04', ['helmet', 'goggles', 'gloves', 'shoes']], ['Machine Operator', 'CAM-02', ['helmet', 'gloves', 'goggles', 'shoes']],
-    ['Assembler', 'CAM-03', ['helmet', 'gloves', 'shoes']], ['Rigger', 'CAM-06', ['helmet', 'vest', 'gloves', 'shoes']],
-    ['Forklift Driver', 'CAM-05', ['helmet', 'vest', 'shoes']], ['Loader', 'CAM-05', ['helmet', 'vest', 'gloves', 'shoes']],
-    ['Warehouse Associate', 'CAM-07', ['helmet', 'vest', 'shoes']], ['Chemical Handler', 'CAM-08', ['helmet', 'goggles', 'gloves', 'shoes']],
+    ['Furnace Operator', 'CAM-04', ['helmet', 'goggles', 'gloves', 'shoes']], ['Mill Operator', 'CAM-02', ['helmet', 'gloves', 'goggles', 'shoes']],
+    ['Fabricator', 'CAM-03', ['helmet', 'gloves', 'shoes']], ['Crane Rigger', 'CAM-06', ['helmet', 'vest', 'gloves', 'shoes']],
+    ['Forklift Driver', 'CAM-05', ['helmet', 'vest', 'shoes']], ['Yard Loader', 'CAM-05', ['helmet', 'vest', 'gloves', 'shoes']],
+    ['Godown Keeper', 'CAM-07', ['helmet', 'vest', 'shoes']], ['Chemical Handler', 'CAM-08', ['helmet', 'goggles', 'gloves', 'shoes']],
     ['Security Guard', 'CAM-01', ['vest', 'shoes']], ['QC Inspector', 'CAM-02', ['helmet', 'goggles', 'shoes']]
   ];
   const names = ['Ali Raza', 'Usman Tariq', 'Bilal Ahmed', 'Hamza Sheikh', 'Ahmed Khan', 'Imran Hussain', 'Faisal Mehmood', 'Zain Abbas', 'Kamran Akbar', 'Saad Iqbal', 'Hassan Raza', 'Naveed Anjum',
@@ -65,5 +65,5 @@ export function generateDemo() {
     const seen = NOW - (status === 'off' ? (2 + R() * 7) * H : status === 'break' ? (8 + R() * 32) * 60000 : (0.3 + R() * 4) * 60000);
     return { id: 'W-' + (101 + i), name, role: r[0], camera: r[1], required: r[2], status, seen, missing: status === 'violation' ? r[2][Math.floor(R() * r[2].length)] : null };
   });
-  return { now: NOW, cameras: cameras.map(({ id, name, zone, status }) => ({ id, name, zone, status })), incidents, checks, workers };
+  return { now: NOW, cameras: cameras.map(({ id, name, zone, status, required }) => ({ id, name, zone, status, required })), incidents, checks, workers };
 }

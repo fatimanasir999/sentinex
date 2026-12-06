@@ -1,27 +1,18 @@
 'use client';
-import { useId, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useWidth } from '@/hooks/useWidth';
 import { useTooltip, TipBody } from './Tooltip';
 
-/* Smooth curve through points (Catmull-Rom converted to cubic beziers). */
-function smooth(pts) {
-  if (pts.length < 2) return '';
-  let d = `M${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
-    d += ` C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)} ${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)} ${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`;
-  }
-  return d;
-}
+/* Straight line through the points. */
+const line = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
 
 /*
   labels: [{ short, long }]  one per point
-  series: [{ name, color, vals, area? }]
+  series: [{ name, color, vals }]
   min/max: fixed y range (otherwise 0..auto);  yf: y value formatter
 */
 export default function LineChart({ labels, series, h = 270, ml = 34, min, max, yf }) {
   const [ref, W] = useWidth();
-  const uid = useId().replace(/:/g, '');
   const tip = useTooltip();
   const svgRef = useRef(null);
   const [hover, setHover] = useState(null);
@@ -56,33 +47,25 @@ export default function LineChart({ labels, series, h = 270, ml = 34, min, max, 
   return (
     <div className="chart" ref={ref}>
       <svg ref={svgRef} viewBox={`0 0 ${W} ${h}`} height={h}>
-        <defs>
-          {series.map((s, k) => s.area && (
-            <linearGradient key={k} id={`${uid}a${k}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor={s.color} stopOpacity=".32" /><stop offset="1" stopColor={s.color} stopOpacity="0" />
-            </linearGradient>
-          ))}
-        </defs>
         {ticks.map((t) => (
           <g key={t}>
-            <line x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} stroke={`rgba(255,255,255,${t === lo ? 0.14 : 0.06})`} />
+            <line x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} stroke={t === lo ? '#d9dde4' : '#eceef2'} />
             <text x={m.l - 8} y={y(t) + 4} textAnchor="end">{fy(t)}</text>
           </g>
         ))}
         {labels.map((l, i) => i % every === 0 && <text key={i} x={x(i)} y={h - 6} textAnchor="middle">{l.short}</text>)}
-        {series.map((s, k) => {
-          const d = smooth(s.vals.map((v, i) => [x(i), y(v)]));
+        {series.map((s) => {
+          const d = line(s.vals.map((v, i) => [x(i), y(v)]));
           return (
             <g key={s.name}>
-              {s.area && <path d={`${d} L${x(n - 1)} ${y(lo)} L${x(0)} ${y(lo)}Z`} fill={`url(#${uid}a${k})`} />}
-              <path d={d} fill="none" stroke={s.color} strokeWidth="2.6" strokeLinecap="round" style={{ filter: `drop-shadow(0 0 6px ${s.color}88)` }} />
+              <path d={d} fill="none" stroke={s.color} strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
             </g>
           );
         })}
         {hover !== null && (
           <>
-            <line x1={x(hover)} x2={x(hover)} y1={m.t} y2={m.t + ih} stroke="rgba(255,255,255,.3)" strokeDasharray="3 3" />
-            {series.map((s) => <circle key={s.name} cx={x(hover)} cy={y(s.vals[hover])} r="5" fill={s.color} stroke="#0a101e" strokeWidth="2" />)}
+            <line x1={x(hover)} x2={x(hover)} y1={m.t} y2={m.t + ih} stroke="#aab2c0" strokeDasharray="3 3" />
+            {series.map((s) => <circle key={s.name} cx={x(hover)} cy={y(s.vals[hover])} r="5" fill={s.color} stroke="#fff" strokeWidth="2" />)}
           </>
         )}
         <rect x={m.l} y="0" width={iw} height={h} fill="transparent" onMouseMove={onMove} onMouseLeave={onLeave} />
