@@ -7,7 +7,7 @@ sentinex/
 ├── docker-compose.yml        PostgreSQL 16 for local development
 ├── backend/                  REST API
 │   ├── prisma/schema.prisma  database schema (User, Camera, Incident, PpeCheck, Worker)
-│   ├── prisma/seed.js        demo data (cameras, ~3,000 incidents, workers, users)
+│   ├── prisma/seed.js        demo data (5 cameras, ~125 incidents, 10 workers, users)
 │   └── src/                  server.js, routes/, middleware/, lib/
 ├── ai_service/               FastAPI service around sentinex_ai/best.onnx (detect, video analysis)
 ├── sentinex_ai/              trained model files: best.pt, best.onnx, classes.json, test.mp4
@@ -61,8 +61,31 @@ npm run dev                 # http://localhost:3000
 | `admin@sentinex.com` | `admin123` | everything, including resolving incidents |
 | `viewer@sentinex.com` | `viewer123` | read-only (Resolve is refused with 403) |
 
-"Scan login card" signs in the admin account through its card ID (`DEMO-CARD-001`).
+These two demo passwords are older than the password rules below, so they still sign in, but a new password set for them must follow the rules.
 **Change these passwords before showing the project to anyone else.**
+
+"Login card" sign-in is turned off for this phase because it skips the password. To bring it back, set `CARD_LOGIN_ENABLED=true` in `backend/.env` and `NEXT_PUBLIC_CARD_LOGIN=true` in `frontend/.env.local`.
+
+### Deactivating users
+
+Users are never deleted. **Deactivate** on the Users page stops that person signing in (and signs out any open session); **Reactivate** lets them back in. Their history is kept. This needs the `active` column, so run `npm run db:push` in `backend/` once after pulling.
+
+### Account rules
+
+Checked in the Users form and again by the API (`backend/src/lib/validate.js`, copied in `frontend/src/lib/validate.js`):
+
+| Field | Rule |
+|---|---|
+| Name | 2 to 50 characters, starts with a letter, only letters, spaces and `. ' -` |
+| Email | at most 100 characters, one `@`, a real-looking domain (`name@company.com`), no spaces or odd symbols; stored in lowercase |
+| Password | 8 to 64 characters, no spaces, at least one uppercase letter, lowercase letter, number and symbol, not the same as the email |
+| Login | 5 wrong passwords in a row lock the account for 15 minutes ("Too many attempts, try again later"). A correct login resets the count; an admin setting a new password unlocks it. |
+
+After pulling this change run `npm run db:push` in `backend/` once, to add the `failedLogins` and `lockedUntil` columns.
+
+### Demo data stays current
+
+The seed stamps its incidents relative to when it ran. So you don't have to reseed before a demo, the backend moves the demo data forward to the current time on start-up and every hour (`backend/src/lib/demoClock.js`). Only demo incidents (source starting with `demo/`), PPE-check rows and seeded workers move; incidents from real video analysis are never touched. Set `DEMO_TIME_SHIFT=false` in `backend/.env` to turn it off.
 
 ## AI service (FastAPI)
 
@@ -73,6 +96,8 @@ pip install -r requirements.txt
 cp .env.example .env      # JWT_SECRET must match backend/.env; INGEST_API_KEY must match too
 uvicorn app.main:app --port 8000
 ```
+Use **Python 3.10 to 3.13** (ONNX Runtime has no build for 3.14+ yet). On a Mac with only a newer Python: `pip3 install uv && uv python install 3.12`, then create the venv with that Python. If `pip` starts compiling OpenCV, add `--only-binary=:all:`.
+
 Interactive docs: http://localhost:8000/docs. It reads `../sentinex_ai/best.onnx` (override with `MODEL_DIR`) and accepts the same login token as the Express API.
 
 | Method | Route | Purpose |
@@ -81,7 +106,7 @@ Interactive docs: http://localhost:8000/docs. It reads `../sentinex_ai/best.onnx
 | GET | `/classes` | model classes and the PPE rules |
 | POST | `/detect/image` | image file, optional `required=helmet,vest` and `conf` → detections, people, missing gear |
 | POST | `/detect/image/annotated` | same, returns a JPEG with boxes drawn |
-| POST | `/videos/analyze` | video file + `camera_id`, `required`, `push` → `{ job_id }` (ADMIN / SUPERVISOR only) |
+| POST | `/videos/analyze` | video file + `camera_id`, `required`, `push`, optional `recorded_at` (ISO start time; incidents are stamped start + their time in the video, default: the video ended at upload) → `{ job_id }` (ADMIN / SUPERVISOR only) |
 | GET | `/jobs/{id}` | progress, and the violations when done |
 
 With `push=true` the service posts the violations to `POST /api/ingest/incidents` on the Express backend (protected by `INGEST_API_KEY` in both `.env` files), so they appear on the dashboard. The frontend page **Video analysis** uses all of this. Set `NEXT_PUBLIC_AI_URL` in `frontend/.env.local` if the service is not on port 8000.
@@ -99,7 +124,7 @@ All routes except login need `Authorization: Bearer <token>`.
 | Method | Route | Purpose |
 |---|---|---|
 | POST | `/api/auth/login` | `{ email, password }` → `{ token, user }` |
-| POST | `/api/auth/card` | `{ cardId }` → `{ token, user }` |
+| POST | `/api/auth/card` | `{ cardId }` → `{ token, user }` (off unless `CARD_LOGIN_ENABLED=true`) |
 | GET | `/api/auth/me` | current user |
 | GET | `/api/bootstrap` | cameras, 60 days of incidents and PPE checks, workers (what the dashboard loads) |
 | GET | `/api/incidents` | filters: `from`, `to`, `camera`, `status`, `severity`, `limit` |
@@ -131,7 +156,7 @@ await prisma.incident.create({ data: {
 
 | Problem | Fix |
 |---|---|
-| "Can't load data — Cannot reach the backend" | start the backend, or check `NEXT_PUBLIC_API_URL` in `frontend/.env.local` |
+| "Could not load dashboard. Please try again." (Cannot reach the backend) | start the backend, or check `NEXT_PUBLIC_API_URL` in `frontend/.env.local` |
 | CORS error in the browser console | put the frontend's address in `CORS_ORIGIN` in `backend/.env` and restart the backend |
 | `P1001 Can't reach database server` | PostgreSQL is not running or `DATABASE_URL` is wrong |
 | Changed `.env.local` but nothing changed | restart `npm run dev` (Next.js reads it at start-up) |
