@@ -33,7 +33,6 @@ export const api = {
   users: (token) => request('/api/users', { token }),
   createUser: (token, body) => request('/api/users', { method: 'POST', body, token }),
   updateUser: (token, id, body) => request('/api/users/' + id, { method: 'PATCH', body, token }),
-  deleteUser: (token, id) => request('/api/users/' + id, { method: 'DELETE', token }),
   createCamera: (token, body) => request('/api/cameras', { method: 'POST', body, token }),
   updateCamera: (token, id, body) => request('/api/cameras/' + id, { method: 'PATCH', body, token }),
   deleteCamera: (token, id) => request('/api/cameras/' + id, { method: 'DELETE', token }),

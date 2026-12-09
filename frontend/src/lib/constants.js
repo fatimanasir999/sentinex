@@ -4,6 +4,8 @@ export const D = 24 * H;
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 export const AI_URL = process.env.NEXT_PUBLIC_AI_URL || 'http://localhost:8000';
 export const USE_DEMO = process.env.NEXT_PUBLIC_USE_DEMO === 'true';
+/* "Login card" sign-in is hidden for this phase (it skips the password). Set NEXT_PUBLIC_CARD_LOGIN=true to show it again. */
+export const CARD_LOGIN = process.env.NEXT_PUBLIC_CARD_LOGIN === 'true';
 
 /* Missing-PPE types. `color` is used by charts, `v` is the matching CSS variable for HTML elements. */
 export const PPE = [

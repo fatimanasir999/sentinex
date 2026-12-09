@@ -19,8 +19,8 @@ export default function AppLayout({ children }) {
   if (loadError) {
     return (
       <div className="boot">
-        <h2>Can&apos;t load data</h2>
-        <p>{loadError}</p>
+        <h2>Could not load dashboard. Please try again.</h2>
+        <p style={{ fontSize: 13 }}>{loadError}</p>
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="btn primary" onClick={reload}>Try again</button>
           <button className="btn" onClick={() => { logout(); router.replace('/login'); }}>Back to login</button>

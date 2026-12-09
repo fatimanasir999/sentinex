@@ -37,6 +37,7 @@ export default function VideoPage() {
   const [cam, setCam] = useState(data.cameras[0]?.id || 'CAM-01');
   const [required, setRequired] = useState(['helmet', 'vest']);
   const [push, setPush] = useState(true);
+  const [recordedAt, setRecordedAt] = useState('');   // when the recording started; empty = it just ended
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const [elapsed, setElapsed] = useState(0);
@@ -70,7 +71,7 @@ export default function VideoPage() {
 
   function pick(f) {
     if (!f) return;
-    if (!f.type.startsWith('video/') && !/\.(mp4|mov|avi|mkv|webm)$/i.test(f.name)) return setError('That does not look like a video file. Try an .mp4, .mov or .webm.');
+    if (!f.type.startsWith('video/') && !/\.(mp4|mov|avi|mkv|webm)$/i.test(f.name)) return setError('Unsupported or corrupted video file.');
     setError(''); setFile(f); setJob(null);
   }
 
@@ -101,6 +102,7 @@ export default function VideoPage() {
     if (!file) return setError('Choose a video first.');
     const form = new FormData();
     form.append('file', file); form.append('camera_id', cam); form.append('required', required.join(',')); form.append('push', String(push));
+    if (recordedAt) form.append('recorded_at', new Date(recordedAt).toISOString());
     try {
       const { job_id } = await api.analyzeVideo(token, form);
       setJob({ status: 'queued', progress: 0 });
@@ -179,6 +181,11 @@ export default function VideoPage() {
                 ))}
               </div>
             </fieldset>
+            <div className="field">
+              <label htmlFor="vt">When the recording started (optional)</label>
+              <input id="vt" type="datetime-local" value={recordedAt} max={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)} onChange={(e) => setRecordedAt(e.target.value)} />
+              <small className="note" style={{ marginTop: 0 }}>Incidents are saved at their real time in the video. Leave empty if the recording has just finished.</small>
+            </div>
             <label className="switch">
               <input type="checkbox" checked={push} onChange={(e) => setPush(e.target.checked)} />
               <span className="tr" />Add what it finds to the incident list

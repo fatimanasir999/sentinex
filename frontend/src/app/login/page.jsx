@@ -2,8 +2,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useApp } from '@/context/AppContext';
-import { USE_DEMO } from '@/lib/constants';
+import { CARD_LOGIN, USE_DEMO } from '@/lib/constants';
+import { checkEmail } from '@/lib/validate';
 import Logo from '@/components/Logo';
+import PasswordInput from '@/components/PasswordInput';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,7 +14,6 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [cardMode, setCardMode] = useState(false);
   const [cardId, setCardId] = useState('');
-  const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -31,7 +32,8 @@ export default function LoginPage() {
       finally { setBusy(false); }
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('That email address does not look right.');
+    const emailProblem = USE_DEMO ? null : checkEmail(email);
+    if (emailProblem) return setError(emailProblem);
     if (!password) return setError('Type your password to continue.');
     setBusy(true);
     try { await login(email.trim(), password); router.replace('/dashboard'); }
@@ -76,10 +78,10 @@ export default function LoginPage() {
             <p className="sub">Welcome back. Pick up where you left off.</p>
           </div>
 
-          <div className="sg-tabs" role="tablist">
+          {CARD_LOGIN && <div className="sg-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={!cardMode} className={cardMode ? '' : 'on'} onClick={() => pick(false)}>Email</button>
             <button type="button" role="tab" aria-selected={cardMode} className={cardMode ? 'on' : ''} onClick={() => pick(true)}>Login card</button>
-          </div>
+          </div>}
 
           <form className="sg-form" onSubmit={onSubmit} noValidate>
             {cardMode ? (
@@ -95,8 +97,8 @@ export default function LoginPage() {
                   <input id="em" type="email" placeholder="name@company.com" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
                 </div>
                 <div className="sg-field">
-                  <div className="row"><label htmlFor="pw">Password</label><button type="button" className="show" onClick={() => setShow((s) => !s)}>{show ? 'Hide' : 'Show'}</button></div>
-                  <input id="pw" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+                  <label htmlFor="pw">Password</label>
+                  <PasswordInput id="pw" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
                 </div>
               </>
             )}
