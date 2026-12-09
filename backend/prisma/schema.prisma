@@ -57,6 +57,12 @@ model User {
   role         Role     @default(VIEWER)
   /// ID printed on the user's login card ("Scan login card")
   cardId       String?  @unique
+  /// Wrong passwords in a row; reset on a successful login
+  failedLogins Int       @default(0)
+  /// Set for 15 minutes after 5 wrong passwords in a row
+  lockedUntil  DateTime?
+  /// false = deactivated by an admin: cannot sign in, but the account and its history are kept
+  active       Boolean   @default(true)
   createdAt    DateTime @default(now())
 }
 

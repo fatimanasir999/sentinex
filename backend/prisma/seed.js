@@ -1,5 +1,6 @@
 /*
-  Fills the database with demo data: users, cameras, ~60 days of incidents and PPE checks, and workers.
+  Fills the database with demo data for a small factory: users, 5 cameras, 10 workers,
+  and ~60 days of PPE checks with a few dozen incidents (fewer as the weeks go on).
   Run with:  npm run db:seed   (safe to re-run — it replaces the demo data and refreshes the timestamps)
 */
 require('dotenv').config();
@@ -9,6 +10,8 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const H = 3600e3, D = 24 * H;
 const PPE = ['helmet', 'vest', 'gloves', 'goggles', 'shoes'];
+// Marks demo incidents, so the backend can move their times forward (src/lib/demoClock.js). Uploaded videos never contain '/'.
+const DEMO_SOURCE = 'demo/';
 
 async function insertInChunks(model, rows, size = 1000) {
   for (let i = 0; i < rows.length; i += size) await model.createMany({ data: rows.slice(i, i + size) });
@@ -30,14 +33,12 @@ async function main() {
     { id: 'CAM-02', name: 'Rolling Mill', zone: 'Production', status: 'online', req: ['helmet', 'goggles', 'gloves', 'shoes'],  w: 1.2, bias: { helmet: 1, vest: .8, gloves: 1.4, goggles: 1, shoes: .8 } },
     { id: 'CAM-03', name: 'Fabrication Shop', zone: 'Production', status: 'online', req: ['helmet', 'goggles', 'gloves', 'shoes'],  w: 1,   bias: { helmet: 1, vest: .9, gloves: 1.3, goggles: 1, shoes: .9 } },
     { id: 'CAM-04', name: 'Furnace Section',     zone: 'Hot work',   status: 'online', req: ['helmet', 'goggles', 'gloves', 'shoes'],  w: 1.1, bias: { helmet: .8, vest: .5, gloves: 1.4, goggles: 2.6, shoes: .9 } },
-    { id: 'CAM-05', name: 'Dispatch Yard',    zone: 'Logistics',  status: 'online', req: ['helmet', 'vest', 'shoes'],  w: 1.3, bias: { helmet: 1.1, vest: 2.2, gloves: .7, goggles: .2, shoes: 1.4 } },
-    { id: 'CAM-06', name: 'Crane Bay',   zone: 'Heavy lifting',       status: 'idle', req: ['helmet', 'vest', 'gloves', 'shoes'],    w: 1.5, bias: { helmet: 2.6, vest: 1.1, gloves: .5, goggles: .2, shoes: 1 } },
-    { id: 'CAM-07', name: 'Raw Material Godown',       zone: 'Storage',    status: 'online', req: ['helmet', 'vest', 'shoes'],  w: .7,  bias: { helmet: .9, vest: 1.4, gloves: .6, goggles: .2, shoes: 1.6 } },
-    { id: 'CAM-08', name: 'Chemical Godown',  zone: 'Hazmat',     status: 'offline', req: ['helmet', 'goggles', 'gloves', 'shoes'], w: .5,  bias: { helmet: .7, vest: .6, gloves: 2, goggles: 2.2, shoes: 1 } }
+    { id: 'CAM-05', name: 'Dispatch Yard',    zone: 'Logistics',  status: 'idle', req: ['helmet', 'vest', 'shoes'],  w: 1.3, bias: { helmet: 1.1, vest: 2.2, gloves: .7, goggles: .2, shoes: 1.4 } }
   ];
   const sevP = { helmet: [.62, .3], vest: [.25, .5], gloves: [.05, .3], goggles: [.3, .5], shoes: [.08, .32] };
   const base = { helmet: .32, vest: .26, gloves: .18, goggles: .14, shoes: .1 };
 
+  const RATE = .028;    // about 125 incidents over the 60 days (~60 in the last 30)
   const t0 = Math.floor(NOW / H) * H - (60 * 24 - 1) * H;
   const incidents = [], checks = [];
   for (let i = 0; i < 60 * 24; i++) {
@@ -45,8 +46,8 @@ async function main() {
     const shift = hr >= 6 && hr < 9 ? .9 : hr >= 9 && hr < 17 ? 1 : hr >= 17 && hr < 22 ? .55 : .06;
     const day = dow === 0 ? .3 : dow === 6 ? .6 : 1, trend = 1.3 - .45 * (i / (60 * 24));
     for (const c of cameras) {
-      checks.push({ cameraId: c.id, hourStart: new Date(t), count: Math.round(shift * day * c.w * (22 + R() * 10)) });
-      const n = pois(.5 * shift * day * c.w * trend);
+      checks.push({ cameraId: c.id, hourStart: new Date(t), count: Math.round(shift * day * c.w * (2 + R() * 3)) });
+      const n = pois(RATE * shift * day * c.w * trend);   // RATE sets how many incidents there are in total
       for (let j = 0; j < n; j++) {
         const ts = Math.min(t + R() * H, NOW - 1000);
         let tot = 0;
@@ -60,23 +61,31 @@ async function main() {
           : (z < .03 ? 'open' : z < .15 ? 'reviewed' : 'resolved');
         incidents.push({
           ts: new Date(ts), cameraId: c.id, ppe, severity, status,
-          confidence: +(.52 + R() * .46).toFixed(2), trackId: 1 + Math.floor(R() * 420), source: 'clip_' + (1 + Math.floor(R() * 24)) + '.mp4'
+          confidence: +(.52 + R() * .46).toFixed(2), trackId: 1 + Math.floor(R() * 40), source: DEMO_SOURCE + 'clip_' + (1 + Math.floor(R() * 12)) + '.mp4', createdAt: new Date(NOW)
         });
       }
     }
+  }
+  // A few incidents in the last 24 hours, so the "24 h" views are never empty right after seeding.
+  // [hours ago, camera, missing PPE, status]
+  const recent = [[0.6, 'CAM-02', 'gloves', 'open'], [2.2, 'CAM-04', 'goggles', 'open'], [3.8, 'CAM-03', 'helmet', 'open'],
+    [6.5, 'CAM-05', 'vest', 'reviewed'], [9, 'CAM-02', 'helmet', 'open'], [15, 'CAM-01', 'vest', 'resolved'], [21, 'CAM-03', 'gloves', 'reviewed']];
+  for (const [ago, cameraId, ppe, status] of recent) {
+    const sp = sevP[ppe], y = R();
+    incidents.push({
+      ts: new Date(NOW - ago * H), cameraId, ppe, status, severity: y < sp[0] ? 'high' : y < sp[0] + sp[1] ? 'medium' : 'low',
+      confidence: +(.6 + R() * .38).toFixed(2), trackId: 1 + Math.floor(R() * 40), source: DEMO_SOURCE + 'clip_' + (1 + Math.floor(R() * 12)) + '.mp4', createdAt: new Date(NOW)
+    });
   }
   incidents.sort((a, b) => a.ts - b.ts).forEach((x, i) => { x.code = 'INC-' + (1000 + i); });
 
   const roles = [
     ['Furnace Operator', 'CAM-04', ['helmet', 'goggles', 'gloves', 'shoes']], ['Mill Operator', 'CAM-02', ['helmet', 'gloves', 'goggles', 'shoes']],
-    ['Fabricator', 'CAM-03', ['helmet', 'gloves', 'shoes']], ['Crane Rigger', 'CAM-06', ['helmet', 'vest', 'gloves', 'shoes']],
-    ['Forklift Driver', 'CAM-05', ['helmet', 'vest', 'shoes']], ['Yard Loader', 'CAM-05', ['helmet', 'vest', 'gloves', 'shoes']],
-    ['Godown Keeper', 'CAM-07', ['helmet', 'vest', 'shoes']], ['Chemical Handler', 'CAM-08', ['helmet', 'goggles', 'gloves', 'shoes']],
+    ['Fabricator', 'CAM-03', ['helmet', 'gloves', 'shoes']], ['Forklift Driver', 'CAM-05', ['helmet', 'vest', 'shoes']],
     ['Security Guard', 'CAM-01', ['vest', 'shoes']], ['QC Inspector', 'CAM-02', ['helmet', 'goggles', 'shoes']]
   ];
-  const names = ['Ali Raza', 'Usman Tariq', 'Bilal Ahmed', 'Hamza Sheikh', 'Ahmed Khan', 'Imran Hussain', 'Faisal Mehmood', 'Zain Abbas', 'Kamran Akbar', 'Saad Iqbal', 'Hassan Raza', 'Naveed Anjum',
-    'Adeel Qureshi', 'Rizwan Haider', 'Shahid Mahmood', 'Tariq Aziz', 'Junaid Malik', 'Asif Javed', 'Farhan Siddiqui', 'Waqas Ahmad', 'Danish Butt', 'Salman Farooq', 'Noman Ali', 'Haris Rauf'];
-  const st = [...Array(11).fill('compliant'), ...Array(4).fill('violation'), ...Array(3).fill('on_break'), ...Array(6).fill('off_shift')];
+  const names = ['Ali Raza', 'Usman Tariq', 'Bilal Ahmed', 'Hamza Sheikh', 'Ahmed Khan', 'Imran Hussain', 'Faisal Mehmood', 'Zain Abbas', 'Kamran Akbar', 'Saad Iqbal'];
+  const st = [...Array(6).fill('compliant'), 'violation', 'on_break', ...Array(2).fill('off_shift')];
   for (let i = st.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [st[i], st[j]] = [st[j], st[i]]; }
   const workers = names.map((name, i) => {
     const r = roles[i % roles.length], status = st[i];

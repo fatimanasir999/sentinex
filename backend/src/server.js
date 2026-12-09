@@ -26,4 +26,7 @@ app.use((err, req, res, next) => {
 });
 
 const port = process.env.PORT || 4000;
-app.listen(port, () => console.log(`SENTINEX API listening on http://localhost:${port}`));
+app.listen(port, () => {
+  console.log(`SENTINEX API listening on http://localhost:${port}`);
+  require('./lib/demoClock').startDemoClock();   // keeps the seeded demo data current (DEMO_TIME_SHIFT=false turns it off)
+});
