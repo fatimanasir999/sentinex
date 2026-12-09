@@ -15,6 +15,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import cv2
@@ -136,7 +137,7 @@ async def detect_image_annotated(file: UploadFile = File(...), required: str | N
     return Response(buf.tobytes(), media_type="image/jpeg")
 
 
-def run_job(job_id, path, required, camera_id, push, sample_fps, min_frames, conf, filename):
+def run_job(job_id, path, required, camera_id, push, sample_fps, min_frames, conf, filename, recorded_at=None):
     job = jobs[job_id]
     try:
         job["status"] = "running"
@@ -145,7 +146,9 @@ def run_job(job_id, path, required, camera_id, push, sample_fps, min_frames, con
         job.update(result=result, progress=1.0)
         if push:
             try:
-                job["pushed"] = push_to_backend(camera_id, filename, result)
+                # the video starts at recorded_at; if not given, assume it ended when it was uploaded
+                start_ms = recorded_at or int((job["created"] - result["duration_s"]) * 1000)
+                job["pushed"] = push_to_backend(camera_id, filename, result, start_ms)
             except Exception as e:  # noqa: BLE001
                 job["push_error"] = str(e)
         job["status"] = "done"  # set last, so the page sees the push result
@@ -155,14 +158,14 @@ def run_job(job_id, path, required, camera_id, push, sample_fps, min_frames, con
         Path(path).unlink(missing_ok=True)
 
 
-def push_to_backend(camera_id, source, result):
-    """Send the violations to the Express API; the dashboard picks them up with no frontend change."""
+def push_to_backend(camera_id, source, result, start_ms):
+    """Send the violations to the Express API; the dashboard picks them up with no frontend change.
+    Each incident gets the real time it happened in the video: recording start + its time in the video (UC-11)."""
     if not INGEST_API_KEY:
         raise RuntimeError("INGEST_API_KEY is not set in ai_service/.env")
-    now = int(time.time() * 1000)
     body = {"cameraId": camera_id, "source": source, "checks": result["people_tracked"],
             "incidents": [{"ppe": v["ppe"], "severity": v["severity"], "confidence": v["confidence"],
-                           "trackId": v["track_id"], "ts": now} for v in result["violations"]]}
+                           "trackId": v["track_id"], "ts": start_ms + int(v["video_time_s"] * 1000)} for v in result["violations"]]}
     r = httpx.post(f"{BACKEND_URL}/api/ingest/incidents", json=body, headers={"x-api-key": INGEST_API_KEY}, timeout=30)
     if r.status_code >= 400:
         raise RuntimeError(f"Backend refused the incidents ({r.status_code}): {r.text[:200]}")
@@ -174,10 +177,17 @@ async def analyze(background: BackgroundTasks, file: UploadFile = File(...),
                   camera_id: str = Form("CAM-01"), required: str | None = Form(None),
                   push: bool = Form(False, description="also write the violations to the dashboard database"),
                   sample_fps: float = Form(4.0), min_frames: int = Form(3), conf: float = Form(0.35),
+                  recorded_at: str | None = Form(None, description="ISO time the recording started; empty = it ended at upload"),
                   _=Depends(require_operator)):
     req = parse_required(required)
     if not (file.filename or "").lower().endswith((".mp4", ".avi", ".mov", ".mkv", ".webm")):
-        raise HTTPException(400, "Upload an .mp4, .avi, .mov, .mkv or .webm video")
+        raise HTTPException(400, "Unsupported or corrupted video file.")
+    rec_ms = None
+    if recorded_at:
+        try:
+            rec_ms = int(datetime.fromisoformat(recorded_at.replace("Z", "+00:00")).timestamp() * 1000)
+        except ValueError:
+            raise HTTPException(400, "Recording start time is not a valid date")
     fd, path = tempfile.mkstemp(suffix=Path(file.filename).suffix)
     size = 0
     with os.fdopen(fd, "wb") as out:
@@ -194,7 +204,7 @@ async def analyze(background: BackgroundTasks, file: UploadFile = File(...),
             del jobs[k]
         jobs[job_id] = {"id": job_id, "status": "queued", "progress": 0.0, "created": time.time(), "file": file.filename,
                         "camera_id": camera_id, "result": None, "error": None, "pushed": None, "push_error": None}
-    background.add_task(run_job, job_id, path, req, camera_id, push, sample_fps, min_frames, conf, file.filename)
+    background.add_task(run_job, job_id, path, req, camera_id, push, sample_fps, min_frames, conf, file.filename, rec_ms)
     return {"job_id": job_id, "status": "queued"}
 
 

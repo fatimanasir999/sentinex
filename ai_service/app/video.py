@@ -19,7 +19,7 @@ def _dedupe(people):
 def analyze_video(det, path, required, sample_fps=4.0, min_frames=3, conf=None, progress=None):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
-        raise ValueError("Could not open the video file")
+        raise ValueError("Unsupported or corrupted video file.")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
     step = max(1, round(fps / sample_fps))
@@ -57,6 +57,8 @@ def analyze_video(det, path, required, sample_fps=4.0, min_frames=3, conf=None, 
                 progress(min(idx / total, 1.0))
         idx += 1
     cap.release()
+    if idx == 0:
+        raise ValueError("Unsupported or corrupted video file.")   # opened, but no frame could be read
     people_tracked = sum(1 for n in seen.values() if n >= min_frames)
     return {
         "frames_read": idx, "frames_analysed": sampled, "duration_s": round(idx / fps, 1),
